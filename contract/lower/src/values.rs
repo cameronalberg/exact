@@ -1093,7 +1093,7 @@ pub(crate) fn check_prop_value(
             if let Some(word) = vocab::detent_out_of_order(&words) {
                 return err(
                     "lower-attr-value",
-                    format!("`navigationDetent`'s heights go from shortest to tallest on every screen, as UIKit takes them; a point height and a share of the screen (`medium`, half, or a percentage) cross on some screen, so use one kind, each taller than the one before, with `large` last; given \"{word}\" in \"{s}\""),
+                    format!("`navigationDetent`'s heights go from shortest to tallest, as UIKit takes them: point heights, then shares of the screen (`medium`, half, or a percentage), each taller than the one before of its kind, with `large` last. A share before a point height is refused, since the point height is the taller on a small screen; a point height before a share is kept, and a screen where it is no shorter than the share leaves it out; given \"{word}\" in \"{s}\""),
                     span,
                 );
             }

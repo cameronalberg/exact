@@ -73,6 +73,7 @@ pub(crate) fn binder(event: EventKind) -> Option<&'static str> {
         EventKind::Copy | EventKind::Cut | EventKind::Paste => Some("onClipboard"),
         EventKind::Selectionchange => Some("onSelectionChange"),
         EventKind::Toggle => Some("onToggle"),
+        EventKind::Detentchange => Some("onDetentchange"),
         EventKind::Load | EventKind::Error => Some("onImage"),
         // @ref LLP 1020.002 D2 — an iframe's guest (the root's `navigate`
         // is `navigateTo`, emit.rs), with its `FrameNavigation`.
@@ -144,6 +145,8 @@ mod tests {
         for k in [Cancel, Play, Pause, Timeupdate] {
             assert!(binder(k).is_none(), "{k:?}");
         }
+        // navigation.js tells a sheet route the detent it rests at
+        assert_eq!(binder(Detentchange), Some("onDetentchange"));
         // LLP 1094.000 D16: drag-out.js tells a draggable node its drag's start and end
         assert_eq!(binder(Dragstart), Some("onDragSource"));
         assert_eq!(binder(Dragend), Some("onDragSource"));

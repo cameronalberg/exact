@@ -277,6 +277,9 @@ pub enum Event {
     },
     /// An incoming location at the navigation root. @ref LLP 1038 D8/D11
     Navigate(String),
+    /// The word of a sheet route's `navigationDetent` its sheet rests at
+    /// now: as it is presented, dragged, or moved by the app.
+    Detentchange(String),
     /// What an iframe's guest shows (@ref LLP 1020.002 D2): its
     /// `navigate`, `currententrychange`, `navigatesuccess` or
     /// `navigateerror`, with the `FrameNavigation` record.
@@ -883,6 +886,7 @@ impl<D: DataSource> Runner<D> {
             Event::SelectionChange { .. } | Event::FieldSelectionChange(..) => "selectionchange",
             Event::BeforeInput(..) => "beforeinput",
             Event::Navigate(_) => "navigate",
+            Event::Detentchange(_) => "detentchange",
             Event::HeightRelease { .. } => "heightrelease",
             Event::TransformGeometry { .. } => "transformgeometry",
             Event::TransformRelease { .. } => "transformrelease",
@@ -1114,6 +1118,11 @@ impl<D: DataSource> Runner<D> {
             Event::Navigate(location) => {
                 (EventKind::Navigate, Some(Value::str(location)), "navigate")
             }
+            Event::Detentchange(word) => (
+                EventKind::Detentchange,
+                Some(Value::str(word)),
+                "detentchange",
+            ),
         };
         // A package view's declared event (`view_event.rs`).
         if let Event::Message(text) = &event {

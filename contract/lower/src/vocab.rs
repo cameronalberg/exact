@@ -19,7 +19,7 @@ use exact_kernel::{PropId, StyleCodec, StyleId};
 pub fn accepts(prop: PropId) -> Option<&'static str> {
     match prop {
         PropId::ToolbarPlacement => Some("window (Mac window toolbar), keyboard (keyboard accessory), navigation (Mac item group), or bottom. A row role=\"toolbar\" toolbarPlacement=\"bottom\" must be a direct child of the route's column. Put a scroller with flex=1 and min-height=0 before the row. The compiler refuses two unconditional bottom toolbar rows and warns when an unconditional sibling follows a toolbar. On iOS and iPadOS the source row leaves the page. The route owns its buttons and flexible spaces in the native toolbar, which UIKit includes in the safe area. If several rows are live, UIKit uses the first in document order, omits all source rows and journals one line naming the route. Every other host lays out each live row as written"),
-        PropId::NavigationDetent => Some("space-separated large, medium, finite positive point heights, or percentages of the sheet's maximum height above 0% and at most 100%; fit-content alone, as fit-content large, or last after ascending stops below large as a content-height ceiling; otherwise ascending, point heights and percentages (or medium) not mixed, large last"),
+        PropId::NavigationDetent => Some("space-separated large, medium, finite positive point heights, or percentages of the sheet's maximum height above 0% and at most 100%; fit-content alone, as fit-content large, or last after ascending stops below large as a content-height ceiling; otherwise ascending: point heights, then percentages (or medium), each kind taller than the one before, large last; a point height no shorter than the share after it on a screen is left out there"),
         PropId::Target => Some("empty, _blank, _self, _parent or _top (HTML's keywords, in any case), or a window's name, which does not start with _ and is not window-<n> (the agent's label for a window without a name)"),
         PropId::Portal => Some("the `id` of the element it is shown in, after that element's own children (LLP 1013.002): the first element with that id in the app root, which must be a plain box (box, view, column, row, main, section, article, aside, nav or footer with no role, navigationKey or popover) that its parent lays out; empty, it stays where it is written. With no such element it is alive and not shown. The same element moves, keeping its state; its press, pointer-button and key events bubble through where it is written"),
         PropId::ParagraphDirs => Some("ltr, rtl or auto, HTML's dir words: written, one word for every line; bound, one per source line in order, separated by white space, a line past the last word taking the last"),
@@ -59,13 +59,16 @@ pub fn detent_fit_content_valid(words: &[&str]) -> bool {
             && !words[..words.len() - 1].iter().any(|w| is_large_detent(w)))
 }
 
-/// The first of a `navigationDetent`'s valid words that is not taller than
-/// the one before it on every screen (LLP 1075.003 §9.13): UIKit takes
-/// detents from shortest to tallest. A point height and a share of the
-/// sheet's maximum (`medium`, which is half, or a percentage) cross on some
-/// screen, so the words before `large` are of one kind and ascend; `large`,
-/// the maximum, goes last, and `100%` is `large` (the same height, so one
-/// of them only). `fit-content` has its own rule.
+/// The first of a `navigationDetent`'s valid words that is out of order
+/// (LLP 1075.003 §9.13): UIKit takes detents from shortest to tallest. Each
+/// kind ascends: point heights, then shares of the sheet's maximum
+/// (`medium`, which is half, or a percentage), then `large`, the maximum,
+/// last; `100%` is `large` (the same height, so one of them only). A share
+/// before a point height is refused, as the point height is the taller on
+/// a small screen. A point height before a share is kept: where a screen
+/// makes it no shorter than the share after it, the host leaves it out
+/// there and journals it, as a pill under a half-height sheet is
+/// (`"89 medium large"`). `fit-content` has its own rule.
 pub fn detent_out_of_order<'a>(words: &[&'a str]) -> Option<&'a str> {
     let mut last: Option<(bool, f64)> = None;
     let mut large = false;
@@ -92,7 +95,13 @@ pub fn detent_out_of_order<'a>(words: &[&'a str]) -> Option<&'a str> {
                 None => (false, w.parse().ok()?),
             },
         };
-        if last.is_some_and(|(kind, before)| kind != share || height <= before) {
+        let ordered = match last {
+            None => true,
+            Some((before_share, before)) if before_share == share => height > before,
+            // A point height, then a share
+            Some((before_share, _)) => !before_share,
+        };
+        if !ordered {
             return Some(word);
         }
         last = Some((share, height));
@@ -182,6 +191,11 @@ pub const CONTEXTUAL: &[(&str, &str)] = &[
     (
         "historyswipe",
         "the navigation root (the first root, with `navigationKey`); a `HistorySwipeEvent` for each step of the history swipe macOS tracks, nothing on other hosts",
+    ),
+    // `routes.rs` refuses it off a route.
+    (
+        "detentchange",
+        "a route (an element with a `navigationKey`); the word of its `navigationDetent` its sheet rests at, each time that changes: as it is presented, dragged, or moved by `navigationSelectedDetent`",
     ),
     (
         "reachstart",

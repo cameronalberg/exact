@@ -27,7 +27,9 @@ pub(super) fn fits(detent: Option<&str>) -> bool {
 
 /// Resolve `detent` into ascending `(alias_words, height)` stops plus any
 /// preceding stop words omitted because a terminal `fit-content` ceiling lay at
-/// or below them. `natural_tallest` / `natural_foot` / `natural_fit` exclude
+/// or below them, and the point heights left out because they are no shorter
+/// than the share after them in this window (`"89 medium large"`, as iOS
+/// leaves them out). `natural_tallest` / `natural_foot` / `natural_fit` exclude
 /// keyboard shrinkage and IME lift so opening the keyboard on a short sheet
 /// never introduces a spurious stop; `tallest` / `foot` / `display_fit` produce
 /// the rendered heights. Stops that tie within 0.5 dp share one entry keeping
@@ -40,7 +42,7 @@ pub(super) fn resolve_stops(
     natural_foot: f32,
     natural_fit: f32,
     display_fit: f32,
-) -> (Vec<(Vec<String>, f32)>, Vec<String>) {
+) -> (Vec<(Vec<String>, f32)>, Vec<String>, Vec<String>) {
     #[derive(Clone, Copy, PartialEq)]
     enum Kind {
         Points,
@@ -83,6 +85,7 @@ pub(super) fn resolve_stops(
                 (Kind::Content, Kind::Large) => kept.len() == 1,
                 (Kind::Content, _) => false,
                 (_, Kind::Large | Kind::Content) => true,
+                (Kind::Points, Kind::Share) => true,
                 (a, b) => a == b && raw > *last_raw,
             },
         };
@@ -111,6 +114,24 @@ pub(super) fn resolve_stops(
         }
         out.push((vec![word.to_string()], h));
     };
+    // A point height no shorter than the share after it would descend
+    let mut crossed: Vec<String> = Vec::new();
+    let kept: Vec<(&str, Kind, f32)> = (0..kept.len())
+        .filter(|&i| {
+            let (word, kind, raw) = kept[i];
+            let share = kept[i + 1..].iter().find(|(_, k, _)| *k == Kind::Share);
+            let crosses = kind == Kind::Points
+                && share.is_some_and(|&(_, k, r)| {
+                    resolve_in(kind, raw, cap, foot, disp_fit)
+                        >= resolve_in(k, r, cap, foot, disp_fit) - 0.5
+                });
+            if crosses {
+                crossed.push(word.to_string());
+            }
+            !crosses
+        })
+        .map(|i| kept[i])
+        .collect();
     let terminal_fit = kept.len() > 1 && kept.last().is_some_and(|(_, k, _)| *k == Kind::Content);
     let mut out: Vec<(Vec<String>, f32)> = Vec::new();
     let mut dropped: Vec<String> = Vec::new();
@@ -134,7 +155,7 @@ pub(super) fn resolve_stops(
     if out.is_empty() {
         out.push((vec!["large".to_string()], cap));
     }
-    (out, dropped)
+    (out, dropped, crossed)
 }
 
 /// Unobscured natural and displayed `fit-content` heights for a sheet.
@@ -181,6 +202,8 @@ pub(super) struct SheetStops {
     pub(super) heights: Vec<f32>,
     pub(super) words: Vec<Vec<String>>,
     pub(super) dropped: Vec<String>,
+    /// Point heights left out in this window, no shorter than the share after them.
+    pub(super) crossed: Vec<String>,
     pub(super) fit_idx: Option<usize>,
     pub(super) fit_pair: Option<(f32, f32)>,
 }
@@ -209,7 +232,7 @@ pub(super) fn resolve_sheet_stops(
         window_bottom,
         measured,
     );
-    let (stops, dropped) = if presents {
+    let (stops, dropped, crossed) = if presents {
         resolve_stops(
             detent,
             tallest,
@@ -220,7 +243,7 @@ pub(super) fn resolve_sheet_stops(
             bounds.display_fit.unwrap_or(tallest),
         )
     } else {
-        (vec![(vec!["large".to_string()], h)], Vec::new())
+        (vec![(vec!["large".to_string()], h)], Vec::new(), Vec::new())
     };
     let words: Vec<Vec<String>> = stops.iter().map(|(w, _)| w.clone()).collect();
     let heights: Vec<f32> = stops.iter().map(|(_, v)| *v).collect();
@@ -231,6 +254,7 @@ pub(super) fn resolve_sheet_stops(
         heights,
         words,
         dropped,
+        crossed,
         fit_idx,
         fit_pair: bounds.natural_fit.zip(bounds.display_fit),
     }

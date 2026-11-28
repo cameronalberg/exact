@@ -352,6 +352,9 @@ export function attach(el, id, handlers) {
       on("pointerover", () => own());
     } else if (kind === "toggle") {
       on(kind, (e) => send(host.wasm.exact_dispatch(id, 50, writeIn(`${e.oldState},${e.newState}`), now())));
+    } else if (kind === "detentchange") {
+      // a sheet route's resting detent, which navigation.js tells it
+      on("exactdetentchange", (e) => send(host.wasm.exact_dispatch(id, 71, writeIn(e.detail), now())));
     } else if (kind === "atompress") {
       on(kind, (e) => {
         const [k, source, href, start, end, ...held] = e.detail;

@@ -1170,11 +1170,13 @@ fn for_data_bind_keeps_source_signatures_without_ui_tables_or_strings() {
 /// pinch alongside scrolling (LLP 1057.001 §4.1): every plan-reading host rebuilds for them.
 /// `EventKind::Dragstart` and `EventKind::Dragend` are a drag's start and end at its
 /// source (LLP 1094.000 D16): every plan-reading host rebuilds for them.
+/// `EventKind::Detentchange` is the detent a sheet route rests at: every
+/// plan-reading host rebuilds for it.
 /// The digest covers all of `tables/format.json`, including comments.
 #[test]
 fn the_format_digest_is_pinned() {
     assert_eq!(
-        FORMAT_DIGEST, 0x57d5_86d1_9f11_1f5a,
+        FORMAT_DIGEST, 0xd564_bf85_2e88_d81a,
         "the plan format digest moved: if intended, name the break and the hosts that move"
     );
 }

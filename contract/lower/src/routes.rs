@@ -525,6 +525,15 @@ impl NavPlace {
                 );
             }
         }
+        if let Some(a) = attrs.iter().find(|a| a.name == "detentchange") {
+            if !self.is_route(attrs) {
+                return err(
+                    "lower-attr-value",
+                    "`detentchange` is heard only on a route (an element with a `navigationKey` in the navigation stack), the one whose `navigationDetent` its sheet rests at: write it beside `navigationDetent` on the element that presents the sheet",
+                    a.span,
+                );
+            }
+        }
         // A sheet opens at, and a route may hold it at, one of its own heights, which its route
         // says; a list the compiler cannot read is given the benefit of the doubt (iOS journals
         // a miss).

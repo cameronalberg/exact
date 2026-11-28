@@ -1484,13 +1484,17 @@ percentage and `fit-content` stop at the sheet's tallest and leave out the botto
 safe area, which UIKit adds below; so under `viewport-fit="cover"` a route that
 pads `env(safe-area-inset-bottom)` gets it twice. With one height the sheet does not
 expand and shows no grabber; with several (`"300 large"`) it is dragged between
-them, the first to start. UIKit takes them shortest to tallest, and a point height
-and a share of the tallest cross on some screen (`"300 45%"` is 300 then 360 on an
-800-point sheet, 300 then 270 on a 600-point one), so the heights before `large`
-are of one kind, points or percentages (`medium` is half), each taller than the
-one before, and `large` goes last; a literal that breaks this is refused. A point
-height that a small screen's tallest reaches, with a taller detent after it, is
-left out there, so `"900 large"` on a phone is `large` alone.
+them, the first to start. UIKit takes them shortest to tallest: point heights,
+then percentages (`medium` is half), each taller than the one before of its kind,
+and `large` last; a literal that breaks this is refused. A point height and a share
+of the tallest cross on some screen (`"300 45%"` is 300 then 360 on an 800-point
+sheet, 300 then 270 on a 600-point one), so where a point height before a share is
+no shorter than it, it is left out there and journaled; `"89 medium large"`, a
+pill under a half-height sheet, keeps all three on any phone. A share before a
+point height is refused, as the point height is the taller on a small screen. A
+point height that a small screen's tallest reaches, with a taller detent after it,
+is left out there, so `"900 large"` on a phone is `large` alone. The route hears
+the word its sheet rests at as `detentchange`, as it opens, is dragged, or is moved.
 `fit-content` goes alone, as `"fit-content large"`, or last after ascending stops
 below `large` (e.g. `"medium fit-content"`) as a content-height ceiling: stops at
 or above the sheet's natural content height are omitted, so short content opens

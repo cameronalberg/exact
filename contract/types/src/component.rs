@@ -662,6 +662,7 @@ pub(crate) fn handler_attr(name: &str) -> bool {
             | "nexttrack"
             | "stop"
             | "navigate"
+            | "detentchange"
             | "historyswipe"
             | "currententrychange"
             | "navigatesuccess"
@@ -833,6 +834,7 @@ fn refine_params_from_view(
                             | "keyup"
                             | "message"
                             | "navigate"
+                            | "detentchange"
                             | "error"
                             | "pictureinpictureerror" => {
                                 vec![Ty::String]

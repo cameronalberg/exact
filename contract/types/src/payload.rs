@@ -41,6 +41,11 @@ fn payload(event: &str, control: Option<&str>) -> Vec<(&'static str, &'static st
         ("select", _) => one("selection", "MarkdownSelection", "the editor's `selection`"),
         ("navigate", Some("iframe")) => Vec::new(),
         ("navigate", _) => one("location", "string", "the location"),
+        ("detentchange", _) => one(
+            "detent",
+            "string",
+            "the word of its `navigationDetent` the sheet rests at",
+        ),
         ("scroll", _) => numbers(&["scrollLeft", "scrollTop"]),
         ("resize", _) => numbers(&["width", "height"]),
         ("pinch" | "pinchrelease", _) => numbers(&["scale", "x", "y"]),

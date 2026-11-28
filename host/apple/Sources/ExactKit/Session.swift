@@ -817,9 +817,9 @@ public final class ExactSession {
         presenter.onLoad = { [unowned self] id in admit(id) { apply(runtime.load(id, now: now())) } }
         presenter.onMessage = { [unowned self] id, value in admit(id) { apply(runtime.message(id, value, now: now())) } }
         presenter.onClipboard = { [unowned self] id, kind, text in admit(id) {
-            if kind == 50 { apply(runtime.clipboard(id, kind, text, now: now())) }
+            if kind == 50 || kind == 71 { apply(runtime.clipboard(id, kind, text, now: now())) }
             else { applyInput(runtime.clipboard(id, kind, text, now: now())) }
-        } } // 50: a popover's `toggle`, which an app's command fires too
+        } } // 50: a popover's `toggle`, which an app's command fires too; 71: a sheet's `detentchange`, which Exact's own moves fire
         presenter.onSelectionChange = { [unowned self] id, text, start, end, rects in admit(id) {
             apply(runtime.selectionChange(id, text, start: start, end: end, rects: rects, now: now()))
         } }

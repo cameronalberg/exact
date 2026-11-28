@@ -87,6 +87,20 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
     private var observedMaximum: CGFloat?
     private var lastTerminalSync: (CGFloat?, CGFloat?, UIUserInterfaceSizeClass, UIUserInterfaceSizeClass)?
     #endif
+    #if os(iOS)
+    /// The word the route last heard as `detentchange`.
+    private var heardDetent: String?
+    /// The route hears the word of its `navigationDetent` the sheet rests at, each time it changes: as the sheet is
+    /// presented, dragged (`sheetPresentationControllerDidChangeSelectedDetentIdentifier`), held at another by
+    /// `navigationSelectedDetent`, or moved off a detent its content no longer leaves room for. UIKit tells its
+    /// delegate only of a drag, so Exact's own moves are read here after it makes them.
+    func reportDetent() {
+        guard isSheet, let sheet = sheetPresentationController, let route, route.handlers.contains("detentchange"),
+              let word = SheetDetents.word(of: sheet.selectedDetentIdentifier, in: detentValue), word != heardDetent else { return }
+        heardDetent = word
+        host?.presenter.clipboard(route.id, 71, word)
+    }
+    #endif
     /// The route's other sheet choices as last applied (LLP 1123 D7): the detent it holds the sheet at, its edge
     /// attachment in a compact height, whether it then takes its content's preferred width, and its scroll expansion.
     private var choices = SheetChoices()
@@ -146,6 +160,7 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
         }
         if viewIfLoaded?.window != nil { sheet.animateChanges(configure) }
         else { configure() }
+        reportDetent()
         #endif
     }
     /// The route's content extent changed: a `fit-content` detent resolves
@@ -172,6 +187,7 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
         }
         if viewIfLoaded?.window != nil { sheet.animateChanges(update) }
         else { update() }
+        reportDetent()
         host?.syncSheetEffects(for: self)
         #endif
     }
@@ -1009,6 +1025,7 @@ extension ModalHost: UISheetPresentationControllerDelegate {
         presenter.resolveStatusBar()
         guard let layer = layers.first(where: { $0.controller.sheetPresentationController === sheetPresentationController }) else { return }
         layer.controller.paintSurface()
+        layer.controller.reportDetent()
         // Dragged past its undimmed detent, the sheet begins or ends its modality
         syncBackground(layer)
     }

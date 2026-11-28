@@ -42,6 +42,9 @@ const page = '<meta name="viewport" content="width=device-width, initial-scale=1
     said == null ? e.removeAttribute('data-navigationdetent') : e.setAttribute('data-navigationdetent', said);
     initial == null ? e.removeAttribute('data-navigationinitialdetent') : e.setAttribute('data-navigationinitialdetent', initial);
   };
+  // The words the sheet's route hears as \`detentchange\`, as both web targets bind it.
+  window.heard = [];
+  document.getElementById('sheet').addEventListener('exactdetentchange', e => heard.push(e.detail));
   window.shown = id => getComputedStyle(document.getElementById(id)).visibility === 'visible';
   window.box = id => { const e = document.getElementById(id); e.getAnimations().forEach(a => a.finish()); const b = e.getBoundingClientRect(); return [b.y, b.height].map(v => Math.round(v * 10) / 10); };
   select('1');
@@ -154,6 +157,28 @@ check('a bound value keeps the detents UIKit keeps: a word it cannot read or one
   // Terminal `fit-content` rejects a following `large`, and `large` rejects a following `fit-content`.
   expect(await open(evaluate, 'medium fit-content large', 'large')).toEqual([844 - (await open(evaluate, 'fit-content'))[1], (await open(evaluate, 'fit-content'))[1]]);
   expect(await open(evaluate, 'large fit-content', 'fit-content')).toEqual([12, 832]);
+}), 60000);
+
+check('a point height before a share is no taller than that share, and the route hears the word it rests at', () => inChrome(async (evaluate) => {
+  // A pill under a half-height sheet.
+  expect(await open(evaluate, '89 medium large')).toEqual([755, 89]);
+  // Taller than the share after it on this screen: as tall as the share, where iOS leaves the point height out.
+  expect(await open(evaluate, '500 medium large')).toEqual([428, 416]);
+  expect(await open(evaluate, '89 medium large', 'medium')).toEqual([428, 416]);
+  expect(await open(evaluate, '89 medium large', 'large')).toEqual([12, 832]);
+  const settled = () => evaluate('new Promise(r => queueMicrotask(r)).then(() => heard.splice(0))');
+  await settled();
+  // Presented, it hears its word once, after the projection that chose it; the initial detent alone changing moves
+  // nothing and says nothing; new detents say the new word.
+  await open(evaluate, '89 medium large');
+  expect(await settled()).toEqual(['89']);
+  await evaluate(`detents('sheet', '89 medium large', 'large'); select('2')`);
+  expect(await settled()).toEqual([]);
+  await evaluate(`detents('sheet', 'medium large'); select('2')`);
+  expect(await settled()).toEqual(['medium']);
+  // Unsaid, the platform's large.
+  await open(evaluate, null);
+  expect(await settled()).toEqual(['large']);
 }), 60000);
 
 check("an update that replaces a sheet's inline style keeps its height", () => inChrome(async (evaluate) => {

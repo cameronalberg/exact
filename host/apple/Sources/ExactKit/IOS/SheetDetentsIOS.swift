@@ -32,7 +32,15 @@ package enum SheetDetents {
     ) {
         let value = node.props["navigationDetent"]
         var refused: [(Substring, DetentRefusal)] = []
-        let heights = detents(value, refused: { refused.append(($0, $1)) }, observedMaximum: observedMaximum) { [weak node] in
+        // UIKit resolves the detents as it lays the sheet out: each point height left out is journaled once
+        var journaled: Set<Substring> = []
+        let crossed: (Substring, CGFloat) -> Void = { [weak node] word, maximum in
+            guard journaled.insert(word).inserted else { return }
+            DispatchQueue.main.async {
+                node?.presenter?.session?.log("navigationDetent \"\(value ?? "")\" on \(owner): \"\(word)\" is no shorter than the share after it on this screen (its maximum \(Int(maximum.rounded())) pt), so the sheet leaves it out here")
+            }
+        }
+        let heights = detents(value, refused: { refused.append(($0, $1)) }, crossed: crossed, observedMaximum: observedMaximum) { [weak node] in
             node?.fitContentHeight.map { $0 > 0 ? $0 + above() : $0 }
         }
         sheet.detents = heights.isEmpty ? [.large()] : heights
@@ -128,7 +136,8 @@ package enum SheetDetents {
         var droppedWords: Set<String> = []
         for word in kept.dropLast() {
             let base = resolvedHeight(word, maximum: maxH, verticalSizeClass: verticalSizeClass)
-            if base.map({ $0 >= rawCeiling - 0.5 }) ?? true {
+            if base.map({ $0 >= rawCeiling - 0.5 }) ?? true
+                || crosses(word, in: kept, maximum: maxH, verticalSizeClass: verticalSizeClass) {
                 droppedIds.insert(identifier(word, terminalContent: true))
                 droppedWords.insert(String(word.word))
             }
@@ -175,18 +184,20 @@ package enum SheetDetents {
 
     /// A `navigationDetent`'s words as UIKit detents, in order. A bound value
     /// the compiler did not see may hold a word that names no detent, or one
-    /// that is not taller than the detent before it on every screen (LLP
-    /// 1075.003 §9.13, the compiler's `detent_out_of_order`): UIKit takes
-    /// detents shortest to tallest, and a point height, a share of the
-    /// maximum (`medium` is half) and the content's height cross on some
-    /// screen, unless `fit-content` stands last as a content-height ceiling
-    /// (§9.11, amended 2026-11-27). Each invalid word is skipped and handed to
-    /// `refused`, so what is kept ascends on any screen; `100%` is `large`.
-    /// `content` is the sheet's laid-out content height, nil or zero before it
-    /// is measured.
+    /// out of order (LLP 1075.003 §9.13, the compiler's `detent_out_of_order`):
+    /// UIKit takes detents shortest to tallest, so each kind ascends, point
+    /// heights before shares of the maximum (`medium` is half), `large` last,
+    /// and `fit-content` alone, before `large`, or last as a content-height
+    /// ceiling (§9.11, amended 2026-11-27). Each invalid word is skipped and
+    /// handed to `refused`; `100%` is `large`. A point height before a share
+    /// is inactive on a screen where it is no shorter than that share, and is
+    /// handed to `crossed` with the sheet's maximum, so what UIKit keeps
+    /// ascends on any screen. `content` is the sheet's laid-out content
+    /// height, nil or zero before it is measured.
     package static func detents(
         _ value: String?,
         refused: ((Substring, DetentRefusal) -> Void)? = nil,
+        crossed: ((Substring, CGFloat) -> Void)? = nil,
         observedMaximum: ((CGFloat) -> Void)? = nil,
         content: @escaping () -> CGFloat?
     ) -> [UISheetPresentationController.Detent] {
@@ -205,11 +216,12 @@ package enum SheetDetents {
                 // Returning `nil` from a UIKit `.custom` resolver marks that detent inactive.
                 return .custom(identifier: id) { context in
                     observedMaximum?(context.maximumDetentValue)
-                    guard let base = resolvedHeight(
-                        word,
-                        maximum: context.maximumDetentValue,
-                        verticalSizeClass: context.containerTraitCollection.verticalSizeClass
-                    ) else { return nil }
+                    let sizeClass = context.containerTraitCollection.verticalSizeClass
+                    guard let base = resolvedHeight(word, maximum: context.maximumDetentValue, verticalSizeClass: sizeClass) else { return nil }
+                    if crosses(word, in: kept, maximum: context.maximumDetentValue, verticalSizeClass: sizeClass) {
+                        crossed?(word.word, context.maximumDetentValue)
+                        return nil
+                    }
                     let rawCeiling = rawCeilingHeight(content(), maximum: context.maximumDetentValue)
                     return base < rawCeiling - 0.5 ? base : nil
                 }
@@ -224,11 +236,16 @@ package enum SheetDetents {
                 return .custom(identifier: id) { context in context.maximumDetentValue * share / 100 }
             case .points:
                 // Stopped at the maximum; where a taller detent follows, a
-                // height the maximum reaches is inactive (nil), as UIKit's
-                // resolver allows, so no two rests tie on a small screen.
+                // height the maximum reaches, or the share after it does, is
+                // inactive (nil), as UIKit's resolver allows, so no two rests
+                // tie or descend on a small screen.
                 let points = CGFloat(word.height)
                 return .custom(identifier: id) { context in
-                    followed && points >= context.maximumDetentValue ? nil : min(points, context.maximumDetentValue)
+                    if crosses(word, in: kept, maximum: context.maximumDetentValue, verticalSizeClass: context.containerTraitCollection.verticalSizeClass) {
+                        crossed?(word.word, context.maximumDetentValue)
+                        return nil
+                    }
+                    return followed && points >= context.maximumDetentValue ? nil : min(points, context.maximumDetentValue)
                 }
             case .content:
                 // @ref LLP 1075.003 §9.11 — the sheet's content, which its
@@ -253,6 +270,33 @@ package enum SheetDetents {
             return fitId
         }
         return identifier(found, terminalContent: isTerminalContent(kept))
+    }
+
+    /// The word of `value` whose detent `identifier` is, as the route wrote it; `large` for a sheet that kept
+    /// none, and the first kept word while UIKit has selected none.
+    package static func word(
+        of identifier: UISheetPresentationController.Detent.Identifier?,
+        in value: String?
+    ) -> String? {
+        let kept = keptDetents(value, refused: nil)
+        guard let first = kept.first else { return identifier == nil || identifier == .large ? "large" : nil }
+        guard let identifier else { return String(first.word) }
+        let terminal = isTerminalContent(kept)
+        return kept.first { self.identifier($0, terminalContent: terminal) == identifier }.map { String($0.word) }
+    }
+
+    /// Whether the point height `word` is no shorter than the first share after it on a screen of `maximum`
+    /// (`medium` is inactive in a compact height, so the share after it counts there).
+    private static func crosses(
+        _ word: KeptDetent,
+        in kept: [KeptDetent],
+        maximum: CGFloat,
+        verticalSizeClass: UIUserInterfaceSizeClass
+    ) -> Bool {
+        guard word.kind == .points else { return false }
+        let share = kept.lazy.filter { $0.index > word.index && $0.kind == .share }
+            .compactMap { resolvedHeight($0, maximum: maximum, verticalSizeClass: verticalSizeClass) }.first
+        return share.map { CGFloat(word.height) >= $0 - 0.5 } ?? false
     }
 
     private enum DetentKind { case points, share, content, large }
@@ -317,6 +361,7 @@ package enum SheetDetents {
                 case (.content, .large): ok = kept.count == 1
                 case (.content, _): ok = false
                 case (_, .large), (_, .content): ok = true
+                case (.points, .share): ok = true
                 case (let a, let b): ok = a == b && height > last.height
                 }
                 if !ok {
@@ -344,7 +389,7 @@ package enum SheetDetents {
         let why = words.map { word, reason in
             switch reason {
             case .unknown: return "\"\(word)\" is not large, medium, fit-content, a positive point height or a percentage above 0% and at most 100%"
-            case .order: return "\"\(word)\" is not taller than the detent before it on every screen (UIKit takes them shortest to tallest; a point height, a share of the maximum and the content's height do not mix, and large goes last)"
+            case .order: return "\"\(word)\" is out of order (UIKit takes them shortest to tallest: point heights, then shares of the maximum, each taller than the one before of its kind, and large last)"
             }
         }.joined(separator: "; ")
         return "navigationDetent \"\(value)\" on \(owner): \(why); the sheet uses \(kept ? "its other detents" : "the platform's large detent")"

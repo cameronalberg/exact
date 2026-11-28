@@ -160,8 +160,9 @@ impl Event {
     /// 51 (scrollend, none), 52 (field selectionchange), 53/54
     /// (beforeinput/input metadata), 60 (historyswipe), 61 (swipeleft,
     /// none), 62 and 63 (a scroll drag's start, none, and its release,
-    /// `ScrollDrag`), or 66 (swipe, none; 64 is the Apple host's look
-    /// states, which reach no runner event) from its UTF-8 payload.
+    /// `ScrollDrag`), 66 (swipe, none; 64 is the Apple host's look
+    /// states, which reach no runner event), or 71 (detentchange, the
+    /// detent's word) from its UTF-8 payload.
     pub fn of_host_kind(kind: u32, payload: &str) -> Result<Event, &'static str> {
         match kind {
             // A key's down (6), up (43) or capture (44, #140): the chord, then its code,
@@ -290,6 +291,11 @@ impl Event {
                     new_open: new == "open",
                 })
             }
+            // A sheet route's resting detent: one word of its `navigationDetent`.
+            71 if !payload.is_empty() && !payload.contains(char::is_whitespace) => {
+                Ok(Event::Detentchange(payload.to_string()))
+            }
+            71 => Err("invalid detent"),
             _ => Err("unknown event kind"),
         }
     }

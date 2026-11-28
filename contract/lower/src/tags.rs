@@ -553,6 +553,9 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "pinchrelease" => AttrTarget::Handler("pinchrelease"),
         "panrelease" => AttrTarget::Handler("panrelease"),
         "navigate" => AttrTarget::Handler("navigate"),
+        // A sheet route's resting height moved, by a drag or by Exact: the
+        // word of its `navigationDetent` it rests at now (`routes.rs`).
+        "detentchange" => AttrTarget::Handler("detentchange"),
         // @ref LLP 1115.000 D5.5 — the history swipe the host tracks.
         "historyswipe" => AttrTarget::Handler("historyswipe"),
         // @ref LLP 1020.002 D2 — an iframe's guest, by the Navigation API's

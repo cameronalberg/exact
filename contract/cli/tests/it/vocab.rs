@@ -465,6 +465,7 @@ fn contextual_attributes_are_refused_elsewhere() {
         ("message", "view", "message=got"),
         ("document", "view", "document=true"),
         ("historyswipe", "view", "historyswipe=done"),
+        ("detentchange", "view", "detentchange=got"),
         ("reachstart", "view", "reachstart=done"),
         ("reachend", "view", "reachend=done"),
         ("text-transform", "input", "text-transform=\"uppercase\""),
@@ -525,12 +526,11 @@ fn contextual_attributes_are_refused_elsewhere() {
         let source =
             format!("component App\n  action done\n    let x = 1\n  action got(data: string)\n    let y = data\n  view\n    {tag} {attr}\n");
         let error = contract::compile(&source).unwrap_err();
-        let id = if matches!(*name, "reachstart" | "reachend") {
-            "lower-collection-edge"
-        } else if *name == "historyswipe" {
-            "lower-navigate-root"
-        } else {
-            "lower-attr-tag"
+        let id = match *name {
+            "reachstart" | "reachend" => "lower-collection-edge",
+            "historyswipe" => "lower-navigate-root",
+            "detentchange" => "lower-attr-value",
+            _ => "lower-attr-tag",
         };
         assert_eq!(error.id, id, "{tag} {attr}: {error}");
     }

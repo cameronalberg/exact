@@ -7,6 +7,7 @@ import { popoverObservation } from "./popover.js";
 import { sheetsLeft, slideAway, slidesEnd, stackSheets } from "./sheet-stack.js";
 import { routePopover } from "./route-popovers.js";
 import { misplaced, placeOf, replaces } from "./history-replace.js";
+import { detentHeight, hearDetent, keptDetents } from "./sheet-detents.js";
 // @ref LLP 1038 D6/D7/D11 — host projection and the last committed URL.
 const AGENT_ADMITTED = true; // false in a release, as the release gate writes it (agent-gate.mjs, LLP 1069.007 D2)
 // @ref LLP 1047.002 D2.1 — the behaviours that act only on what a plan makes: a tablist's panels and the sidebar, a
@@ -131,29 +132,18 @@ const sheet = (route) => ["modal", "fullscreen"].includes(shownAs(route));
 // height that many pixels, `fit-content` the route's content; `large`, or no detent, is the tallest. The detent is
 // chosen as the sheet is presented and when its detents change, as UIKit selects one, so a change to the initial
 // detent alone does not move an open sheet; it is written again at every projection, since the wasm target's
-// style op replaces a route's whole inline style.
-const sheetDetents = new WeakMap(), TALLEST = "(100% - env(safe-area-inset-top, 0px) - 12px - env(safe-area-inset-bottom, 0px))";
-function keptDetents(said) {
-  const kept = [];
-  for (const word of said.split(" ").filter(Boolean)) {
-    const share = word.endsWith("%") ? Number(word.slice(0, -1)) : NaN, points = Number(word);
-    const [kind, height] = word === "large" ? ["large", 100] : word === "medium" ? ["share", 50] : word === "fit-content" ? ["content", 0]
-      : word.endsWith("%") ? share > 0 && share <= 100 ? share === 100 ? ["large", 100] : ["share", share] : []
-      : Number.isFinite(points) && points > 0 ? ["points", points] : [];
-    const last = kept.at(-1);
-    if (kind && (!last || last.kind !== "large" && (kind === "large" ? !(last.kind === "content" && kept.length > 1) : kind === "content" ? last.kind !== "content" : last.kind === kind && height > last.height))) kept.push({ word, kind, height });
-  }
-  return kept;
-}
+// style op replaces a route's whole inline style (sheet-detents.js reads the words).
+const sheetDetents = new WeakMap();
 function selectedDetent(route) {
   const said = route.getAttribute("data-navigationdetent") ?? "";
   let chosen = sheetDetents.get(route);
   if (chosen?.said !== said) {
     const kept = keptDetents(said), initial = route.getAttribute("data-navigationinitialdetent");
-    const { kind = "large", height = 100, word } = kept.find((d) => d.word === initial) ?? kept[0] ?? {};
-    const css = kind === "share" ? `calc(${TALLEST} * ${word === "medium" ? ".5" : height / 100})` : kind === "points" ? `${height}px` : "";
+    const at = Math.max(0, kept.findIndex((d) => d.word === initial));
+    const { kind = "large", word } = kept[at] ?? {}, css = detentHeight(kept, at);
     const kindAttr = kind === "content" ? "fit-content" : kept.length > 1 && kept.at(-1)?.kind === "content" && css ? "fit-capped" : css ? "height" : null;
     sheetDetents.set(route, chosen = { said, canGrow: word !== kept.at(-1)?.word, kind: kindAttr, css });
+    hearDetent(route, word ?? "large");
   }
   return chosen;
 }
@@ -205,6 +195,7 @@ function sheetFrame(routes, index, shownIn, inUse, selected) {
   // A sheet nothing shown is in forgets its detent, so its next presentation chooses it again.
   if (at === index && !inUse.has(index)) {
     sheetDetents.delete(route);
+    route.$detentHeard = undefined;
   }
   const chosen = inUse.has(at) ? selectedDetent(routes[at]) : null;
   // A sheet presented from a route in a sheet is stacked, and so is a push inside it; a full-screen route between two

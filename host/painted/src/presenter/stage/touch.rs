@@ -664,6 +664,10 @@ impl<D: DataSource> Presenter<D> {
             sheet.at = i;
         }
         self.dirty = true;
+        let (told, error) = self.tell_detents(now);
+        if let Some(error) = error.or_else(|| (told > 0).then(|| self.after_commit()).flatten()) {
+            self.host.log(error);
+        }
     }
 
     /// Whether a finger moves the stage: a sheet dragged past the slop, or

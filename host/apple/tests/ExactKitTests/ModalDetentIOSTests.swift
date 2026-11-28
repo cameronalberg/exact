@@ -84,16 +84,17 @@ final class ModalDetentIOSTests: XCTestCase {
             "navigationDetent \"-12\" on route \"3\": \"-12\" is not large, medium, fit-content, a positive point height or a percentage above 0% and at most 100%; the sheet uses the platform's large detent")
     }
 
-    /// LLP 1075.003 §9.13: UIKit takes detents shortest to tallest. "300 45%"
-    /// is in order on an 800-point maximum (300, 360) and not on a 600 one
-    /// (300, 270), so what a bound value keeps is one kind, ascending, with
-    /// `large` last, which is in order on any screen; the rest is journaled.
+    /// LLP 1075.003 §9.13: UIKit takes detents shortest to tallest, so what a
+    /// bound value keeps is each kind ascending, point heights before shares,
+    /// with `large` last; the rest is journaled. A share before a point height
+    /// is out of order, as the point height is the taller on a small screen.
     func testWhatIsKeptAscendsOnEveryScreen() {
         var refused: [(Substring, SheetDetents.DetentRefusal)] = []
         let refuse = { (word: Substring, reason: SheetDetents.DetentRefusal) in refused.append((word, reason)) }
         let large = UISheetPresentationController.Detent.Identifier.large.rawValue
         let kept = SheetDetents.detents("300 45% large", refused: refuse) { nil }
-        XCTAssertEqual(kept.map(\.identifier.rawValue), ["authored-0", large])
+        XCTAssertEqual(kept.map(\.identifier.rawValue), ["authored-0", "authored-1", large])
+        XCTAssertTrue(refused.isEmpty)
         for value in ["medium 300", "500 300", "60% medium", "fit-content 300", "large medium", "large large"] {
             refused = []
             XCTAssertEqual(SheetDetents.detents(value, refused: refuse) { 120 }.count, 1, value)
@@ -107,7 +108,38 @@ final class ModalDetentIOSTests: XCTestCase {
         }
         XCTAssertTrue(
             SheetDetents.refusal(detent: "300 45%", words: [("45%", .order)], owner: "route \"3\"", kept: true)
-                .hasSuffix("\"45%\" is not taller than the detent before it on every screen (UIKit takes them shortest to tallest; a point height, a share of the maximum and the content's height do not mix, and large goes last); the sheet uses its other detents"))
+                .hasSuffix("\"45%\" is out of order (UIKit takes them shortest to tallest: point heights, then shares of the maximum, each taller than the one before of its kind, and large last); the sheet uses its other detents"))
+    }
+
+    /// A point height before a share (a pill under a half-height sheet) is
+    /// inactive on a screen where it is no shorter than that share, so what
+    /// UIKit keeps ascends there, and it is handed back for the journal.
+    func testAPointHeightBeforeAShareIsLeftOutWhereItIsNoShorter() {
+        var crossed: [Substring] = []
+        let medium = UISheetPresentationController.Detent.Identifier.medium.rawValue
+        let large = UISheetPresentationController.Detent.Identifier.large.rawValue
+        let pill = SheetDetents.detents("89 medium large", crossed: { word, _ in crossed.append(word) }) { nil }
+        XCTAssertEqual(pill.map(\.identifier.rawValue), ["authored-0", medium, large])
+        XCTAssertEqual(pill[0].resolvedValue(in: Context(700)), 89)
+        XCTAssertEqual(pill[0].resolvedValue(in: Context(700, verticalSizeClass: .compact)), 89, "medium is inactive in a compact height; large follows")
+        let tall = SheetDetents.detents("500 medium large", crossed: { word, _ in crossed.append(word) }) { nil }[0]
+        XCTAssertNil(tall.resolvedValue(in: Context(800)), "500 is above half of 800")
+        XCTAssertEqual(tall.resolvedValue(in: Context(1200)), 500)
+        XCTAssertEqual(crossed, ["500"])
+        let ceiling = SheetDetents.detents("500 medium fit-content") { 900 }[0]
+        XCTAssertNil(ceiling.resolvedValue(in: Context(800)), "under a content ceiling too")
+    }
+
+    /// The word a route hears for its sheet's selected detent is the one it wrote.
+    func testTheSelectedDetentIsTheWordItsRouteWrote() {
+        XCTAssertEqual(SheetDetents.word(of: .init("authored-0"), in: "89 medium large"), "89")
+        XCTAssertEqual(SheetDetents.word(of: .medium, in: "89 medium large"), "medium")
+        XCTAssertEqual(SheetDetents.word(of: .large, in: "89 medium large"), "large")
+        XCTAssertEqual(SheetDetents.word(of: nil, in: "89 medium large"), "89", "none selected yet: the first")
+        XCTAssertEqual(SheetDetents.word(of: .large, in: "45% 100%"), "100%")
+        XCTAssertEqual(SheetDetents.word(of: .init("fit-content-1"), in: "medium fit-content"), "fit-content")
+        XCTAssertEqual(SheetDetents.word(of: .large, in: nil), "large", "unsaid: the platform's large")
+        XCTAssertNil(SheetDetents.word(of: .init("authored-5"), in: "89 large"))
     }
 
     func testFitContentIsTheContentHeightWithinTheMaximum() {
@@ -553,6 +585,39 @@ final class ModalDetentIOSTests: XCTestCase {
             made.updateSheet(detent: "medium large", cornerRadius: nil, grabber: nil)
             XCTAssertEqual(made.sheetPresentationController?.detents.count, 2, "\(sizing ?? "unsaid"): its detents")
         }
+    }
+
+    /// The route hears the word of its `navigationDetent` its sheet rests at, each time that changes: as Exact
+    /// sets its detents, as `navigationSelectedDetent` moves it, and as the person drags it (UIKit tells its
+    /// delegate, which this window, finishing no transition, is told directly). An unrelated update says nothing.
+    func testASheetRouteHearsTheDetentItRestsAt() throws {
+        let session = try fixture("detent-heard")
+        try tap(session, "menu")
+        until("the menu is presented as a sheet") { sheet()?.sheetPresentationController != nil }
+        let controller = try XCTUnwrap(sheet()?.sheetPresentationController)
+        let route = try node(session, "route-menu")
+        var heard: [String] = []
+        session.presenter.onClipboard = { id, kind, word in
+            guard kind == 71 else { return }
+            XCTAssertEqual(id, route.id)
+            heard.append(word)
+        }
+        route.handlers.insert("detentchange")
+        func update(_ props: [String: String?]) {
+            for (name, value) in props { route.props[name] = value }
+            session.presenter.modalHost.updatePermissions()
+        }
+        update(["navigationDetent": "89 medium large"])
+        until("its first detent") { heard == ["89"] }
+        update(["navigationSelectedDetent": "large"])
+        until("the held detent") { heard == ["89", "large"] }
+        controller.selectedDetentIdentifier = .medium
+        controller.delegate?.sheetPresentationControllerDidChangeSelectedDetentIdentifier?(controller)
+        until("the dragged detent") { heard == ["89", "large", "medium"] }
+        update(["navigationGrabber": "visible"])
+        controller.delegate?.sheetPresentationControllerDidChangeSelectedDetentIdentifier?(controller)
+        spin(0.2)
+        XCTAssertEqual(heard, ["89", "large", "medium"], "each word once")
     }
 
     /// LLP 1123 D7: a sheet resting at or below its undimmed detent dims nothing and is no modal dialog: the screen

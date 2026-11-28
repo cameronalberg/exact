@@ -508,6 +508,8 @@ export const onClipboard = (e, kind, f, l) => {
   return l(kind, handler);
 };
 export const onToggle = (e, kind, f, l) => l(kind, ev => f([ev.oldState, ev.newState]));
+// a sheet route's resting detent, the word of its `navigationDetent`, which navigation.js tells it
+export const onDetentchange = (e, kind, f, l) => l('exactdetentchange', ev => f(ev.detail));
 // a capture's `FrameCapture`, always the refusal (frame-navigation.js, LLP 1020.002 D7)
 export const onFrameCapture = (e, kind, f, l) =>
   l('exactcapture', ev => f(['path', 'width', 'height', 'error', 'message'].map(k => ev.detail[k])));

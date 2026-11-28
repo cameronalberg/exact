@@ -49,6 +49,7 @@ use tiny_skia::Transform;
 mod authored;
 mod detents;
 mod flights;
+mod sheets;
 #[cfg(test)]
 pub(super) mod tests;
 mod touch;
@@ -180,6 +181,8 @@ struct Sheet {
     /// (collapsed ties keep every word that resolved to the same height).
     words: Vec<Vec<String>>,
     at: usize,
+    /// The word its route last heard as `detentchange`.
+    heard: Option<String>,
     /// Its top edge in the page, points.
     top: Glide,
     /// What its heights were computed from: a change places it again.
@@ -547,6 +550,16 @@ impl<D: DataSource> Presenter<D> {
                 measured.map(|(_, content)| content),
             );
             let said = (detent.clone(), (h, tallest), keyboard, resolved.fit_pair);
+            let resaid = (self.stage.sheets.iter())
+                .find(|s| s.modal == keys[i])
+                .is_none_or(|s| s.said != said);
+            if resaid && !resolved.crossed.is_empty() {
+                self.host.log(format!(
+                    "navigationDetent \"{}\": {} no shorter than the share after it in this window, so the sheet leaves it out here",
+                    detent.as_deref().unwrap_or(""),
+                    resolved.crossed.iter().map(|w| format!("\"{w}\"")).collect::<Vec<_>>().join(", "),
+                ));
+            }
             let (words, found, dropped, fit_idx) = (
                 resolved.words,
                 resolved.heights,
@@ -598,6 +611,7 @@ impl<D: DataSource> Presenter<D> {
                         heights: found,
                         words,
                         at,
+                        heard: None,
                         top,
                         said,
                         measured,
@@ -627,75 +641,6 @@ impl<D: DataSource> Presenter<D> {
         let kernel = self.host.runner_mut().kernel_mut();
         let height = kernel.fit_content_height(key)? - kernel.cover_bottom(key);
         Some((kernel.layout_stamp(), height.max(0.0)))
-    }
-
-    /// The routes in each sheet laid out in its block: the sheet's width
-    /// and its tallest height (on a shell with no bars, the box its own
-    /// route was laid out in); the rest given back theirs.
-    fn place_sheets(&mut self, stack: &[ViewId], kinds: &[Presented]) {
-        let kernel = self.host.kernel();
-        let (_, width) = self.sheet_span();
-        let mut blocks: Vec<(ViewId, HostBlock)> = Vec::new();
-        for (index, route) in stack.iter().enumerate() {
-            let Some(sheet_at) = sheet_of(kinds, index) else {
-                continue;
-            };
-            let block = if self.stage_presents() {
-                let Some(sheet) = (self.stage.sheets.iter()).find(|s| {
-                    kernel
-                        .node(stack[sheet_at])
-                        .is_some_and(|n| n.key == s.modal)
-                }) else {
-                    continue;
-                };
-                let tallest = sheet.heights[sheet.heights.len() - 1];
-                HostBlock {
-                    tactic: Default::default(),
-                    width: BlockAxis::Is(width),
-                    height: BlockAxis::Is(tallest.round()),
-                }
-            } else {
-                // A route pushed inside a sheet takes the box its sheet was
-                // laid out in; the sheet's own keeps the author's.
-                if index == sheet_at {
-                    continue;
-                }
-                let Some(frame) = kernel.node(stack[sheet_at]).map(|n| n.frame) else {
-                    continue;
-                };
-                HostBlock {
-                    tactic: Default::default(),
-                    width: BlockAxis::Is(frame.width),
-                    height: BlockAxis::Is(frame.height),
-                }
-            };
-            blocks.push((*route, block));
-        }
-        let mut changed = false;
-        let before = std::mem::take(&mut self.stage.blocks);
-        for id in before {
-            if !blocks.iter().any(|(b, _)| *b == id) && self.host.kernel().host_block(id).is_some()
-            {
-                changed |= (self.host.runner_mut().kernel_mut())
-                    .set_host_block(id, None)
-                    .is_ok();
-            }
-        }
-        for (id, block) in &blocks {
-            if self.host.kernel().host_block(*id) != Some(*block) {
-                match (self.host.runner_mut().kernel_mut()).set_host_block(*id, Some(*block)) {
-                    Ok(()) => changed = true,
-                    Err(e) => self.host.log(format!("sheet: {e:?}")),
-                }
-            }
-        }
-        self.stage.blocks = blocks.into_iter().map(|(id, _)| id).collect();
-        if changed {
-            if let Err(e) = self.host.layout_unauthored() {
-                self.host.log(e);
-            }
-            self.dirty = true;
-        }
     }
 
     /// A push or a pop of one route crosses on the shared axis; a switch

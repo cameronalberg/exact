@@ -1366,6 +1366,7 @@ impl Em<'_> {
                 | EventKind::Refresh
                 | EventKind::Pan
                 | EventKind::Toggle
+                | EventKind::Detentchange // navigation.js tells a sheet route its detent.
                 | EventKind::Cancel
                 | EventKind::Close
                 | EventKind::Scrollend

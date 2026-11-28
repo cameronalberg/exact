@@ -801,7 +801,7 @@ package final class Presenter {
         }
     }
     package func key(_ id: UInt32, _ press: KeyPress) { send(id) { [self] in onKey?(id, press) } }
-    /// An event of `kind` with its line at node `id`: a clipboard's, a popover's toggle, a drag's (LLP 1094.001 D1).
+    /// An event of `kind` with its line at node `id`: a clipboard's, a popover's toggle, a drag's (LLP 1094.001 D1), a sheet route's `detentchange`.
     /// False when no node `id` is there to hear it.
     @discardableResult package func clipboard(_ id: UInt32, _ kind: UInt32, _ text: String) -> Bool {
         guard textHost(id) != nil else { return false }

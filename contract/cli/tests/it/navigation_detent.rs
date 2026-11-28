@@ -2,7 +2,7 @@
 //! detents, CSS's `fit-content`, positive point heights and percentages of
 //! the sheet's maximum, space-separated; a literal with any other word is
 //! refused, `fit-content` goes alone or before `large`, and the others
-//! ascend on every screen.
+//! ascend: point heights, then shares, then `large`.
 
 #[test]
 fn the_detent_words_lower_and_others_are_refused() {
@@ -31,15 +31,22 @@ fn the_detent_words_lower_and_others_are_refused() {
         "300 500 large",
         "45% medium large",
         "45% 100%",
+        // A point height before a share: a pill under a half-height sheet,
+        // which a screen too short for it leaves out (the hosts journal it).
+        "89 medium large",
+        "89 200 45% 60% large",
+        "300 45% large",
+        "300 50% fit-content",
     ] {
         compile(value).unwrap_or_else(|e| panic!("{value:?}: {e}"));
     }
-    // UIKit takes detents shortest to tallest. A point height and a share of
-    // the maximum cross on some screen (300 is above 45% of 600, below 45%
-    // of 800), so they do not mix; one kind ascends, and `large` goes last.
+    // UIKit takes detents shortest to tallest. Each kind ascends, and
+    // `large` goes last. A share before a point height is refused: the point
+    // height is the taller on a small screen.
     for (value, word) in [
-        ("300 45% large", "45%"),
         ("medium 300", "300"),
+        ("45% 89 large", "89"),
+        ("89 medium 300 large", "300"),
         ("500 300", "300"),
         ("60% medium", "medium"),
         ("50% medium", "medium"),
@@ -48,14 +55,13 @@ fn the_detent_words_lower_and_others_are_refused() {
         // `100%` is `large`: the same height, so one of them.
         ("100% large", "large"),
         ("45% 100% large", "large"),
-        ("300 50% fit-content", "50%"),
         ("500 300 fit-content", "300"),
     ] {
         let error = compile(value).unwrap_err().to_string();
         assert!(
             error.contains("lower-attr-value")
                 && error.contains(&format!("given \"{word}\" in \"{value}\""))
-                && error.contains("shortest to tallest on every screen"),
+                && error.contains("shortest to tallest"),
             "{value}: {error}"
         );
     }
@@ -217,6 +223,41 @@ fn the_selected_detent_is_one_of_the_sheets_heights() {
         error.contains("`navigationSelectedDetent` is read only on a route."),
         "{error}"
     );
+}
+
+/// A route hears the detent its sheet rests at, `detentchange`, with the word of its
+/// `navigationDetent`; nothing else rests at a detent, so elsewhere it is refused.
+#[test]
+fn a_route_hears_its_sheets_detent() {
+    let app = |route: &str, inner: &str| {
+        sheet(route, inner).replace(
+            "  view\n",
+            "  state at: string = \"\"\n  action rested(detent: string)\n    at = detent\n  view\n",
+        )
+    };
+    contract::compile(&app(
+        "navigationDetent=\"89 medium large\" detentchange=rested",
+        "",
+    ))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let error = contract::compile(&app(
+        "navigationDetent=\"medium large\"",
+        "detentchange=rested",
+    ))
+    .unwrap_err()
+    .to_string();
+    assert!(
+        error.contains("`detentchange` is heard only on a route"),
+        "{error}"
+    );
+    let error = contract::compile(
+        &app("navigationDetent=\"medium large\" detentchange=rested", "")
+            .replace("action rested(detent: string)", "action rested()")
+            .replace("at = detent", "at = \"moved\""),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("detent"), "{error}");
 }
 
 /// A sheet's edge attachment, its scroll expansion and its sizing are words of their own; any

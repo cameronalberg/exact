@@ -353,6 +353,61 @@ fn a_sheet_drags_to_its_tallest_detent_and_down_out_of_the_window() {
     assert!(p.top_sheet().is_none());
 }
 
+/// A pill under a half-height sheet: its route hears each detent it rests at, and a point
+/// height no shorter than the share after it is left out.
+#[test]
+fn a_sheet_route_hears_the_detent_it_rests_at() {
+    let source = APP
+        .replace(
+            "  action back\n",
+            "  state heard: string = \"\"\n  action rested(detent: string)\n    heard = `${heard}${detent};`\n  action back\n",
+        )
+        .replace(
+            r#"navigationDetent="medium large" testId="route-info""#,
+            r#"navigationDetent="89 medium large" detentchange=rested testId="route-info""#,
+        )
+        .replace(
+            r#"navigationDetent="medium" closedby="none" testId="route-stuck""#,
+            r#"navigationDetent="2000 medium large" testId="route-stuck""#,
+        );
+    let heard = |p: &Presenter<()>| -> String {
+        let state: serde_json::Value =
+            serde_json::from_str(&exact_runner::agent::state(p.host.runner())).unwrap();
+        state["slots"]["heard"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{state}"))
+            .to_string()
+    };
+    let mut p = phone_source(&source);
+    tap(&mut p, "open-info");
+    after(&mut p, 1000.0);
+    let (_, frame) = p.top_sheet().unwrap();
+    assert!(near(frame.1, H - 89.0 - FOOT), "{frame:?}");
+    assert_eq!(heard(&p), "89;");
+    // Dragged up to the top, it rests at `large` and says so once.
+    let t = p.host().now();
+    let y = frame.1 + 10.0;
+    p.pointer_down(200., y, t).unwrap();
+    for (k, dy) in [-4.0, -10.0, -300.0, -600.0, -700.0].iter().enumerate() {
+        p.pointer_move(200., y + dy, t + 50. * (k + 1) as f64)
+            .unwrap();
+    }
+    p.pointer_up(200., y - 700.0, t + 400.).unwrap();
+    after(&mut p, 1000.0);
+    assert!(near(p.top_sheet().unwrap().1 .1, STATUS));
+    assert_eq!(heard(&p), "89;large;");
+    // 2000 is taller than half this window: the sheet opens at `medium`.
+    tap(&mut p, "info-close");
+    after(&mut p, 1000.0);
+    tap(&mut p, "open-stuck");
+    after(&mut p, 1000.0);
+    let tallest = H - STATUS;
+    assert!(near(
+        p.top_sheet().unwrap().1 .1,
+        H - (tallest / 2.0 + FOOT)
+    ));
+}
+
 /// A spot picker (expo/exact#736): a sheet its route keeps open, most of
 /// it a module view (a map that pans), over a strip that hears `pan`.
 const PICKER: &str = r##"routes nav

@@ -380,7 +380,7 @@ fn check_tasks(c: &Component) -> Vec<AnalyzeError> {
 
 /// The handler attributes (the web's events, LLP 1005 §3): `press`,
 /// `change`, `input`, `hover`, `focus`, `blur`, `key`, `submit`, `load`, `message`.
-pub const HANDLERS: [&str; 93] = [
+pub const HANDLERS: [&str; 94] = [
     "press",
     "change",
     "input",
@@ -494,6 +494,8 @@ pub const HANDLERS: [&str; 93] = [
     "nexttrack",
     "stop",
     "navigate",
+    // A sheet route's resting detent, the word of its `navigationDetent`.
+    "detentchange",
     // The platform's history swipe as it tracks it (LLP 1115.000 D5.5),
     // on the navigation root: a `HistorySwipeEvent` to take or leave.
     "historyswipe",
@@ -549,6 +551,7 @@ pub fn handler_payload(attr: &str) -> Option<&'static str> {
         | "keyup"
         | "message"
         | "navigate"
+        | "detentchange"
         | "error"
         | "pictureinpictureerror" => Some("string"),
         "timeupdate" | "durationchange" => Some("number"),

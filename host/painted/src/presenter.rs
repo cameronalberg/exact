@@ -953,7 +953,13 @@ impl<D: DataSource> Presenter<D> {
     }
 
     fn finish_commit(&mut self) -> Option<String> {
-        let error = self.service_commit();
+        let mut error = self.service_commit();
+        // A sheet's new resting detent, which the commit placed, is its route's to hear
+        let (told, failed) = self.tell_detents(self.host.now());
+        error = error.or(failed);
+        if told > 0 {
+            error = error.or(self.service_commit());
+        }
         self.drag_committed();
         self.size_controls();
         // This turn consumes the reports now. Only refinement left over may

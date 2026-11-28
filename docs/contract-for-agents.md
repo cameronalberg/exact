@@ -5267,9 +5267,13 @@ main navigationKey=`${top(nav).id}` navigationBack="close" navigate=follow displ
   and tall content opens at the preceding stop and expands to content height
   within the available screen). Write a share of
   the screen as a percentage, never points computed from a measure. Heights go
-  shortest to tallest on every screen, as UIKit takes them: before `large`, which
-  goes last, use one kind (points, or percentages with `medium` as half), each
-  taller than the one before; `"300 45%"` crosses on a small screen. `"100%"` is
+  shortest to tallest, as UIKit takes them: point heights, then percentages (with
+  `medium` as half), each taller than the one before of its kind, and `large` last.
+  A point height before a share is a pill under the share (`"89 medium large"`); on a
+  screen where it is no shorter than that share it is left out there and journaled
+  (on the web the sheet opens no taller than the share). A share before a point
+  height (`"45% 300"`) is refused, since the point height is the taller on a small
+  screen. `"100%"` is
   `large`, and a point height a screen's maximum reaches, with a taller detent after
   it, is left out there. A percentage, like a point height, leaves out the bottom
   safe area, which UIKit adds below. A literal with
@@ -5301,6 +5305,14 @@ main navigationKey=`${top(nav).id}` navigationBack="close" navigate=follow displ
   `navigationDetent="medium large" navigationInitialDetent="large"` opens tall with a
   half-height stop (React Navigation's `sheetInitialDetentIndex`). It is read when
   the detents are set, so changing it alone does not move an open sheet.
+- A sheet route hears the height it rests at as `detentchange`, the word of its
+  `navigationDetent` (`detentchange=rested` with `action rested(detent: string)`):
+  as it is presented, as the person drags it, and as `navigationSelectedDetent` or
+  new detents move it, each word once. Store it, and bind `navigationSelectedDetent`
+  to the same state: after a drag the state holds where the sheet is, so a tap that
+  sets another word moves it (setting the word it already held would not). A page
+  that fades at its shortest height reads the same state. iOS and Android hear
+  every drag; the web, whose sheet does not drag, hears the word it opens at.
 - A sheet's grabber is the platform's unless the route says `navigationGrabber`:
   iOS draws one on a sheet with several detents, which it resizes, and none on a
   sheet of one height; `"visible"` or `"hidden"` says otherwise (UIKit's
